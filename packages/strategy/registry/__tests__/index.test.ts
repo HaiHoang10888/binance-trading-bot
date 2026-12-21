@@ -24,7 +24,7 @@ describe('buildStrategyRegistry', () => {
   it('registers the expected strategy set', () => {
     const r = buildStrategyRegistry();
     const names = r.list().map((s) => s.name);
-    expect(names).toEqual(['trailing-trade', 'momentum', 'rebalance']);
+    expect(names).toEqual(['trailing-trade', 'momentum', 'rebalance', 'ema-cross']);
   });
 
   it('returns a fresh registry on each call', () => {

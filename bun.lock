@@ -91,6 +91,7 @@
         "@app/notify": "workspace:*",
         "@app/strategy-backtest": "workspace:*",
         "@app/strategy-core": "workspace:*",
+        "@app/strategy-ema-cross": "workspace:*",
         "@app/strategy-momentum": "workspace:*",
         "@app/strategy-rebalance": "workspace:*",
         "@app/strategy-trailing-trade": "workspace:*",
@@ -326,6 +327,16 @@
         "zod": "~4.6.7",
       },
     },
+    "packages/strategy/ema-cross": {
+      "name": "@app/strategy-ema-cross",
+      "version": "1.0.0",
+      "dependencies": {
+        "@app/contracts": "workspace:*",
+        "@app/money": "workspace:*",
+        "@app/strategy-core": "workspace:*",
+        "zod": "~4.6.7",
+      },
+    },
     "packages/strategy/momentum": {
       "name": "@app/strategy-momentum",
       "version": "1.0.0",
@@ -352,6 +363,7 @@
       "version": "1.0.0",
       "dependencies": {
         "@app/strategy-core": "workspace:*",
+        "@app/strategy-ema-cross": "workspace:*",
         "@app/strategy-momentum": "workspace:*",
         "@app/strategy-rebalance": "workspace:*",
         "@app/strategy-trailing-trade": "workspace:*",
@@ -420,6 +432,8 @@
     "@app/strategy-backtest": ["@app/strategy-backtest@workspace:packages/strategy/backtest"],
 
     "@app/strategy-core": ["@app/strategy-core@workspace:packages/strategy/core"],
+
+    "@app/strategy-ema-cross": ["@app/strategy-ema-cross@workspace:packages/strategy/ema-cross"],
 
     "@app/strategy-momentum": ["@app/strategy-momentum@workspace:packages/strategy/momentum"],
 

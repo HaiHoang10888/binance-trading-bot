@@ -30,6 +30,11 @@ const LOADERS: Readonly<Record<string, () => Promise<PreviewModule>>> = {
       previewLevels: m.momentumPreviewLevels as PreviewModule['previewLevels'],
       previewDataNeeds: m.momentumPreviewDataNeeds as PreviewModule['previewDataNeeds'],
     })),
+  'ema-cross': () =>
+    import('@app/strategy-ema-cross/preview').then((m) => ({
+      previewLevels: m.emaCrossPreviewLevels as PreviewModule['previewLevels'],
+      previewDataNeeds: m.emaCrossPreviewDataNeeds as PreviewModule['previewDataNeeds'],
+    })),
   rebalance: () =>
     import('@app/strategy-rebalance/preview').then((m) => ({
       previewLevels: m.rebalancePreviewLevels as PreviewModule['previewLevels'],

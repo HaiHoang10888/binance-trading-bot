@@ -56,6 +56,10 @@ const CASES: Readonly<Record<string, WindowCase>> = {
       { path: 'atrTrailingStop.period', max: 100, dominated: true },
     ],
   },
+  'ema-cross': {
+    enable: {},
+    leaves: [{ path: 'slowPeriod', max: 400 }],
+  },
   rebalance: {
     enable: { weightMode: 'momentum' },
     leaves: [{ path: 'momentum.lookbackCandles', max: 500 }],

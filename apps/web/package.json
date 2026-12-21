@@ -21,6 +21,7 @@
     "@app/notify": "workspace:*",
     "@app/strategy-backtest": "workspace:*",
     "@app/strategy-core": "workspace:*",
+    "@app/strategy-ema-cross": "workspace:*",
     "@app/strategy-momentum": "workspace:*",
     "@app/strategy-rebalance": "workspace:*",
     "@app/strategy-trailing-trade": "workspace:*",
