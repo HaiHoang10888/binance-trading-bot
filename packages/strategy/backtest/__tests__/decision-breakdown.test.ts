@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { runBacktest } from '../src/run.js';
 import { IdealFillModel } from '../src/ideal-fill.js';
-import { candleSource, diagStrategy, flatCandles, SYMBOL, SYMBOL_INFO } from './_fixtures.js';
+import { OhlcvFillModel } from '../src/ohlcv-fill.js';
+import {
+  candleSource,
+  diagStrategy,
+  flatCandles,
+  makePositionStrategy,
+  SYMBOL,
+  SYMBOL_INFO,
+} from './_fixtures.js';
 
 const baseOpts = {
   request: { symbols: [SYMBOL], intervals: ['1m'] as const, fromMs: 0, toMs: 600_000 },
@@ -88,5 +96,19 @@ describe('runBacktest — decisionBreakdown', () => {
     });
     // 6 candles, 2 consumed for warm-up → 4 ticks.
     expect(report.decisionBreakdown.metrics.find((e) => e.name === 'diag_skip')?.count).toBe(4);
+  });
+
+  it('reports orders the fill model refuses as order_rejected, so a run that never trades says why', async () => {
+    // 10 BTC at 100 is the whole 1000 USDT; slippage and fee push the cost above it, so every attempt is refused and the strategy retries each candle.
+    const report = await runBacktest({
+      ...baseOpts,
+      strategy: makePositionStrategy('10'),
+      fillModel: new OhlcvFillModel({ makerBps: 10, takerBps: 10, slippageBps: 5 }),
+      dataSource: candleSource(flatCandles(6, '100')),
+    });
+    expect(report.summary.tradeCount).toBe(0);
+    const rejected = report.decisionBreakdown.metrics.find((e) => e.name === 'order_rejected');
+    expect(rejected?.tags).toEqual({ symbol: SYMBOL, side: 'BUY', reason: 'insufficient-balance' });
+    expect(rejected?.count).toBeGreaterThan(1);
   });
 });

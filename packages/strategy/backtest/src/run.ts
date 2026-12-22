@@ -593,8 +593,15 @@ export async function runBacktest<C, S, B extends Readonly<Record<string, unknow
   // Most-frequent first so the UI leads with the dominant behaviour; ties
   // break on the full bucket key for a total, locale-independent order so the
   // report stays byte-reproducible regardless of Map iteration order.
+  // Fill-model refusals ride the same counter channel as the strategy's own metrics, so a run whose orders were all refused (an unfundable all-in buy) reads as "order_rejected: insufficient-balance" instead of a silent 0%.
+  const rejectionMetrics = executor.getRejections().map((r) => ({
+    name: 'order_rejected',
+    tags: { symbol: r.symbol, side: r.side, reason: r.reason },
+    count: r.count,
+    unit: true,
+  }));
   const decisionBreakdown: DecisionBreakdown = {
-    metrics: [...metricBuckets.values()]
+    metrics: [...metricBuckets.values(), ...rejectionMetrics]
       .filter((b) => b.unit)
       .sort(
         (a, b) =>

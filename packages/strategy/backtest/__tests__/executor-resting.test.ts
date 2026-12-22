@@ -126,6 +126,21 @@ describe('BacktestExecutor with a realistic (resting) fill model', () => {
     expect(ex.drainRejected(SYMBOL, 'BUY')).toBe(false);
   });
 
+  it('keeps a run-long tally of refusals that draining the flags does not clear', async () => {
+    const ex = new BacktestExecutor(
+      new OhlcvFillModel({ makerBps: 0, takerBps: 0, slippageBps: 0 }),
+      { USDT: '1000' },
+      [SYMBOL_INFO],
+    );
+    ex.setMarketContext(SYMBOL, new Decimal('100'), bar(0, '99', '101'));
+    await ex.apply(ctxAt(0), limitBuy('100', '20'));
+    ex.setMarketContext(SYMBOL, new Decimal('100'), bar(60_000, '99', '101'));
+    ex.drainRejected(SYMBOL, 'BUY');
+    expect(ex.getRejections()).toEqual([
+      { symbol: SYMBOL, side: 'BUY', reason: 'insufficient-balance', count: 1 },
+    ]);
+  });
+
   it('tracks origQty and executedQty across a volume-cap partial fill', async () => {
     // A resting buy the per-bar volume cap can only partly fill re-rests the
     // remainder, reporting the immutable origQty and the accumulated executedQty

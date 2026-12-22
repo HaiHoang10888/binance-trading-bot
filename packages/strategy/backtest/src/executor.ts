@@ -14,7 +14,7 @@ import type {
   SymbolInfo,
   TickExecutorContext,
 } from '@app/strategy-core';
-import type { BacktestTrade, Fill, FillModel } from './types.js';
+import type { BacktestTrade, Fill, FillModel, FillRejectReason } from './types.js';
 
 interface MutableBalance {
   free: Decimal;
@@ -83,6 +83,14 @@ export interface OrderRecord {
   closedTsMs: number | null;
 }
 
+/** How many orders the fill model refused for one symbol, side and reason over a run. */
+export interface RejectionCount {
+  readonly symbol: string;
+  readonly side: OrderSide;
+  readonly reason: FillRejectReason;
+  count: number;
+}
+
 /**
  * A fill the executor produced since the last drain, in the minimal shape the
  * run loop needs to converge strategy state. The executor records the trade
@@ -136,6 +144,8 @@ export class BacktestExecutor implements Executor {
   private pendingFills: DrainedFill[] = [];
   // Symbols whose order the fill model refused since the last drain, per side. Live discards the tick's state when its order never executes; the run loop needs this to do the same.
   private readonly rejected: Record<OrderSide, Set<string>> = { BUY: new Set(), SELL: new Set() };
+  // Run-long tally of every refusal by symbol, side and reason, kept apart from the per-drain flags above so the report can say why an order never filled instead of showing an unexplained flat run.
+  private readonly rejectionTally = new Map<string, RejectionCount>();
   private nextOrderId = 1;
   // Every order that rested, in placement order, when `recordOrders` is on; the record is also the lookup by id.
   private readonly ledger = new Map<number, OrderRecord>();
@@ -288,6 +298,22 @@ export class BacktestExecutor implements Executor {
     return this.rejected[side].delete(symbol);
   }
 
+  /**
+   * Every order the fill model refused over the run, aggregated, so a strategy that never trades can be told apart from one that tried and was refused.
+   *
+   * @returns One entry per distinct (symbol, side, reason) with its occurrence count, in first-seen order.
+   */
+  getRejections(): readonly RejectionCount[] {
+    return [...this.rejectionTally.values()];
+  }
+
+  private tallyRejection(symbol: string, side: OrderSide, reason: FillRejectReason): void {
+    const key = `${symbol}\n${side}\n${reason}`;
+    const entry = this.rejectionTally.get(key);
+    if (entry) entry.count += 1;
+    else this.rejectionTally.set(key, { symbol, side, reason, count: 1 });
+  }
+
   getEvents(): readonly { eventType: string; payload: unknown }[] {
     return this.events;
   }
@@ -414,6 +440,7 @@ export class BacktestExecutor implements Executor {
       this.rest(intent, params, ctx.clock.nowMs(), symbolInfo);
     } else if (outcome.kind === 'rejected') {
       this.rejected[intent.side].add(intent.symbol);
+      this.tallyRejection(intent.symbol, intent.side, outcome.reason);
     } else {
       for (const fill of outcome.fills)
         this.applyFill(intent.side, intent.reason, symbolInfo, fill);
@@ -512,6 +539,7 @@ export class BacktestExecutor implements Executor {
       // Rejected: leave the reservation released — the funds return to free.
       if (outcome.kind === 'rejected') {
         this.rejected[ord.intent.side].add(symbol);
+        this.tallyRejection(symbol, ord.intent.side, outcome.reason);
         // Binance never reports an order that traded as REJECTED; a partly filled order whose remainder is refused ends EXPIRED.
         const traded = (this.ledger.get(ord.orderId)?.fills.length ?? 0) > 0;
         this.close(ord.orderId, traded ? 'EXPIRED' : 'REJECTED', clock.nowMs());
