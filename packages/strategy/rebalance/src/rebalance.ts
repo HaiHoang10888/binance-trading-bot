@@ -51,7 +51,7 @@ export interface RebalanceInput {
 }
 
 /**
- * Share of free quote cash a single buy may commit. A buy sized to exactly 100% of cash is refused as under-funded once the fill pays slippage and a fee above the quoted price (about 0.15% at 5 bps slippage and 10 bps fee), so the strategy would re-emit the same unfillable order every bar and never buy. 0.5% of headroom covers that with room for a wider fee tier.
+ * Share of free quote cash the basket may commit. A buy sized to exactly 100% of cash is refused as under-funded once the fill pays slippage and a fee above the quoted price (about 0.15% at 5 bps slippage and 10 bps fee), so the strategy would re-emit the same unfillable order every bar and never buy. A MARKET buy locks no cash while it waits, so on a flat start every coin of a basket sees the same free cash and sizes its weight of it: capping each order alone leaves the weights summing to 100% of cash, and the last fill is refused. Applying the headroom to the deployable total instead makes the weights sum to 99.5%, which covers the fees and slippage of every coin with room for a wider fee tier.
  */
 const BUY_CASH_HEADROOM = new Decimal('0.995');
 
@@ -65,7 +65,7 @@ const floorToStep = (qty: Decimal, step: Decimal): Decimal =>
  * threshold it trades back toward target — selling what rose, buying what fell
  * (the rebalancing premium). Sizing:
  *   basketValue = ownValue + Σ siblingValues
- *   deployable  = min(freeCash, max(0, basketBudgetQuote − basketValue))
+ *   deployable  = 0.995 × min(freeCash, max(0, basketBudgetQuote − basketValue))
  *   total       = basketValue + deployable
  *   targetVal   = targetWeight × total
  *   delta       = targetVal − ownValue   (>0 underweight → buy, <0 overweight → sell)
@@ -105,7 +105,7 @@ export const computeRebalance = (input: RebalanceInput): RebalancePlan => {
   // Cash counts toward the basket only up to the budget's unfilled headroom, so
   // deployment is bounded and self-limiting as holdings fill the budget.
   const headroom = Decimal.max(new Decimal(0), input.basketBudgetQuote.sub(basketValue));
-  const deployable = Decimal.min(input.availableQuote, headroom);
+  const deployable = Decimal.min(input.availableQuote, headroom).mul(BUY_CASH_HEADROOM);
   const total = basketValue.add(deployable);
   if (total.lte(0) || input.currentPrice.lte(0)) return hold('no-basket-value');
 

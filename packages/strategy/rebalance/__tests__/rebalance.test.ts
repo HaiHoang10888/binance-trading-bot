@@ -187,7 +187,7 @@ describe('computeRebalance', () => {
 
   it('buys into a flat basket from cash up to the budget', () => {
     // Flat (own 0, no siblings) with a budget: deployable = min(cash, budget) =
-    // 1000, total = 1000, targetValue = 0.5 * 1000 = 500 → buy 5 @ 100.
+    // deployable = 0.995 × 1000, so targetValue = 0.5 × 995 = 497.5 → buy 4.975 @ 100.
     const r = computeRebalance(
       base({
         heldQty: D(0),
@@ -196,13 +196,12 @@ describe('computeRebalance', () => {
         availableQuote: D(10_000),
       }),
     );
-    expect(r.trade).toEqual({ side: 'BUY', quantity: '5' });
+    expect(r.trade).toEqual({ side: 'BUY', quantity: '4.975' });
     expect(r.reason).toBe('rebalance');
   });
 
   it('caps deployment at the budget, not the free cash', () => {
-    // Free cash 10k but budget 1000: headroom caps deployable at 1000, so the
-    // buy targets 500 (qty 5), never the 5000 the cash alone would fund.
+    // Free cash 10k but budget 1000: headroom caps deployable at 1000 (995 after the fee headroom), so the buy targets 497.5 (qty 4.975), never the 5000 the cash alone would fund.
     const r = computeRebalance(
       base({
         heldQty: D(0),
@@ -211,12 +210,11 @@ describe('computeRebalance', () => {
         availableQuote: D(10_000),
       }),
     );
-    expect(r.trade?.quantity).toBe('5');
+    expect(r.trade?.quantity).toBe('4.975');
   });
 
   it('deploys only the cash on hand when it is below the budget headroom', () => {
-    // Budget 1000 but only 200 cash: deployable = 200, total = 200, targetValue
-    // = 100 → buy 1 @ 100.
+    // Budget 1000 but only 200 cash: deployable = 200 × 0.995 = 199, targetValue = 99.5 → buy 0.995 @ 100.
     const r = computeRebalance(
       base({
         heldQty: D(0),
@@ -225,7 +223,7 @@ describe('computeRebalance', () => {
         availableQuote: D(200),
       }),
     );
-    expect(r.trade).toEqual({ side: 'BUY', quantity: '1' });
+    expect(r.trade).toEqual({ side: 'BUY', quantity: '0.995' });
   });
 
   it('stops deploying once holdings fill the budget, holding within drift', () => {
@@ -246,7 +244,7 @@ describe('computeRebalance', () => {
     // The over-deployment guard: three flat symbols, each seeing siblings as
     // stale-zero (first candle, nothing published yet) and the full shared cash.
     // With weights summing to 1, each buys only its slice, so the basket's total
-    // spend equals the budget, not weights×cash. price 100, budget 1000.
+    // spend equals the budget less its fee headroom, not weights×cash. price 100, budget 1000.
     const weights = ['0.5', '0.3', '0.2'];
     const notional = weights
       .map((w) =>
@@ -262,6 +260,26 @@ describe('computeRebalance', () => {
       )
       .reduce((sum, plan) => sum.add(D(plan.trade?.quantity ?? '0').mul(100)), D(0));
     expect(notional.lte(1000)).toBe(true);
-    expect(notional.toString()).toBe('1000');
+    expect(notional.toString()).toBe('995');
+  });
+
+  it('keeps the whole basket fundable when every coin sees the same free cash', () => {
+    // A MARKET buy locks no cash while it waits, so on a flat start all four 25% coins size against the same 1000. Their buys together, paid at slippage plus a fee, must still fit in it or the last fill is refused.
+    const costs = Array.from({ length: 4 }, () => {
+      const r = computeRebalance(
+        base({
+          heldQty: D(0),
+          targetWeight: D('0.25'),
+          siblingValuesQuote: [D(0), D(0), D(0)],
+          basketBudgetQuote: D(1000),
+          availableQuote: D(1000),
+        }),
+      );
+      expect(r.reason).toBe('rebalance');
+      return D(r.trade?.quantity ?? 0)
+        .mul(100)
+        .mul('1.0015');
+    });
+    expect(costs.reduce((a, b) => a.add(b), D(0)).lte(1000)).toBe(true);
   });
 });
