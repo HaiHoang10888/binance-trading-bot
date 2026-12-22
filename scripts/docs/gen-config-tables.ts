@@ -44,6 +44,7 @@ import { buildNotifyRegistry } from '@app/notify';
 import { CATALOG } from '../../apps/worker/src/metrics/catalog.js';
 
 import { discoveryNotes } from './config-notes/discovery.js';
+import { emaCrossNotes } from './config-notes/ema-cross.js';
 import { momentumNotes } from './config-notes/momentum.js';
 import { notifierNotes } from './config-notes/notifiers.js';
 import { rebalanceNotes } from './config-notes/rebalance.js';
@@ -55,6 +56,7 @@ const STRATEGY_NOTES: Record<string, FieldNotes> = {
   'trailing-trade': trailingTradeNotes,
   momentum: momentumNotes,
   rebalance: rebalanceNotes,
+  'ema-cross': emaCrossNotes,
 };
 
 /** Every missing or orphaned note, as human-readable lines. */
