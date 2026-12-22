@@ -83,12 +83,45 @@ describe('computeRebalance', () => {
     expect(r.trade).toEqual({ side: 'BUY', quantity: '4' });
   });
 
-  it('caps a BUY at the available quote cash', () => {
+  it('caps a BUY at the available quote cash, less headroom for fees and slippage', () => {
     const r = computeRebalance(
       base({ heldQty: D(1), siblingValuesQuote: [D(900)], availableQuote: D(150) }),
     );
-    // notional capped at 150 → qty 1.5
-    expect(r.trade).toEqual({ side: 'BUY', quantity: '1.5' });
+    // notional capped at 150 × 0.995 = 149.25 → qty 1.4925, floored to the 0.001 step.
+    expect(r.trade).toEqual({ side: 'BUY', quantity: '1.492' });
+  });
+
+  it('never spends the whole free cash, so a fee-and-slippage fill stays fundable', () => {
+    // The reported failure: budget and cash both 1000, a single 100% target. The old sizing bought 10 @ 100 = exactly 1000, which a fill at +0.15% costs more than the cash covers, so the order was refused every bar.
+    const r = computeRebalance(
+      base({
+        heldQty: D(0),
+        siblingValuesQuote: [],
+        targetWeight: D(1),
+        basketBudgetQuote: D(1000),
+        availableQuote: D(1000),
+      }),
+    );
+    expect(r.trade).toEqual({ side: 'BUY', quantity: '9.95' });
+    const worstCase = D(r.trade?.quantity ?? '0')
+      .mul(100)
+      .mul(D(1).add('0.0015')); // 5 bps slippage + 10 bps fee
+    expect(worstCase.lte(1000)).toBe(true);
+  });
+
+  it('holds within drift after the headroom-limited first buy instead of buying again', () => {
+    // After buying 9.95 @ 100 the basket is 995 of a 1000 budget: weight 0.995 vs target 1, drift 0.005, well inside the 0.05 threshold, so no re-buy loop.
+    const r = computeRebalance(
+      base({
+        heldQty: D('9.95'),
+        siblingValuesQuote: [],
+        targetWeight: D(1),
+        basketBudgetQuote: D(1000),
+        availableQuote: D(5),
+      }),
+    );
+    expect(r.reason).toBe('within-drift');
+    expect(r.trade).toBeNull();
   });
 
   it('holds an underweight buy when no quote cash is free', () => {

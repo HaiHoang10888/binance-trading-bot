@@ -50,6 +50,11 @@ export interface RebalanceInput {
   readonly exitWhenZeroWeight?: boolean;
 }
 
+/**
+ * Share of free quote cash a single buy may commit. A buy sized to exactly 100% of cash is refused as under-funded once the fill pays slippage and a fee above the quoted price (about 0.15% at 5 bps slippage and 10 bps fee), so the strategy would re-emit the same unfillable order every bar and never buy. 0.5% of headroom covers that with room for a wider fee tier.
+ */
+const BUY_CASH_HEADROOM = new Decimal('0.995');
+
 /** Floor `qty` to a whole multiple of `step` (Binance LOT_SIZE). step<=0 → qty. */
 const floorToStep = (qty: Decimal, step: Decimal): Decimal =>
   step.lte(0) ? qty : qty.div(step).floor().mul(step);
@@ -67,7 +72,7 @@ const floorToStep = (qty: Decimal, step: Decimal): Decimal =>
  * Counting only the budget's unfilled headroom as deployable cash makes a flat
  * basket buy in from cash, then collapses to constant-weight maintenance once
  * the budget is deployed (headroom → 0), and never spends past the budget. A buy
- * is capped by free quote; a sell is capped by the held quantity. Trades below
+ * is capped by free quote less a small headroom for fees and slippage; a sell is capped by the held quantity. Trades below
  * `minTradeQuote` or that floor to zero base are held (no dust churn).
  */
 export const computeRebalance = (input: RebalanceInput): RebalancePlan => {
@@ -112,7 +117,7 @@ export const computeRebalance = (input: RebalanceInput): RebalancePlan => {
   const delta = targetValue.sub(ownValue); // >0 buy, <0 sell
 
   if (delta.gt(0)) {
-    const notional = Decimal.min(delta, input.availableQuote);
+    const notional = Decimal.min(delta, input.availableQuote.mul(BUY_CASH_HEADROOM));
     if (notional.lt(input.minTradeQuote)) {
       // Distinguish "no cash" from "trade too small" for the audit trail.
       return hold(input.availableQuote.lt(input.minTradeQuote) ? 'no-quote' : 'below-min-trade');
